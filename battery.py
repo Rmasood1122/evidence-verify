@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-battery.py — 72-test verification battery for evidence-verify + Titan Gate.
+battery.py — 73-test verification battery for evidence-verify + Titan Gate.
 
 Run from the evidence-verify project folder:
     python battery.py
@@ -20,7 +20,7 @@ Sections:
   D 39-46  Use-case / CI integration
   E 47-56  Spec conformance & interoperability
   F 57-66  Titan Gate (skipped when repo absent)
-  G 67-72  Product-claim verification (does the README tell the truth?)
+  G 67-73  Product-claim verification (does the README tell the truth?)
 """
 
 import hashlib
@@ -109,8 +109,8 @@ def section_a():
            "CHAIN VALID" in out and "SELF-ATTESTED" in out and rc == 1)
 
     rc, out = run(write(chain(anchored=True), "a2.jsonl"))
-    expect(2, "valid anchored chain -> VALID + ANCHORED, exit 0",
-           "ANCHORED" in out and rc == 0)
+    expect(2, "valid chain with anchor field -> VALID + ANCHOR CLAIMED, UNVERIFIED, exit 0",
+           "ANCHOR CLAIMED, UNVERIFIED" in out and rc == 0)
 
     def m3(r): r[2]["event"]["decision"] = "block"
     rc, out = run(write(chain(mutate=m3), "a3.jsonl"))
@@ -457,7 +457,7 @@ def section_f():
         t(66, "README independence-language review", "SKIP", "README.md not found")
 
 
-# ---------------- G. PRODUCT-CLAIM VERIFICATION (67-72) ----------------
+# ---------------- G. PRODUCT-CLAIM VERIFICATION (67-73) ----------------
 def section_g():
     src = open(EV, encoding="utf-8").read()
     import ast
@@ -501,12 +501,25 @@ def section_g():
         t(71, "sample generation deterministic", "SKIP", "make_samples.py absent")
 
     rc, out = run(write(chain(7, anchored=True), "g72.jsonl"))
-    expect(72, "round-trip: generate -> verify -> VALID+ANCHORED",
-           rc == 0 and "ANCHORED" in out)
+    expect(72, "round-trip: generate -> verify -> VALID + ANCHOR CLAIMED, UNVERIFIED",
+           rc == 0 and "CHAIN VALID" in out and "ANCHOR CLAIMED, UNVERIFIED" in out)
+
+    # 73: a producer adds a made-up anchor field to its own self-attested chain.
+    # The field is outside the hashed content, so the chain stays valid; the
+    # printed verdict must not report independence. (Exit code is unchanged:
+    # 0 for a valid chain carrying an anchor field; see test 39.)
+    def forge(r):
+        for e in r:
+            e["anchor"] = {"type": "external", "provider": "nobody",
+                           "ref": "anchor://made-up-by-the-producer"}
+    rc, out = run(write(chain(5, mutate=forge), "g73.jsonl"))
+    expect(73, "forged inline anchor -> reported as claimed, unverified",
+           "ANCHOR CLAIMED, UNVERIFIED" in out and "ROUND-TRIP VERIFIED" not in out
+           and "Independence claim is structurally supported" not in out)
 
 
 def main():
-    print(f"evidence-verify battery — 72 tests\ntarget: {EV}\ntitan:  {TITAN}\n")
+    print(f"evidence-verify battery — 73 tests\ntarget: {EV}\ntitan:  {TITAN}\n")
     for s in (section_a, section_b, section_c, section_d, section_e, section_f, section_g):
         print()
         s()
