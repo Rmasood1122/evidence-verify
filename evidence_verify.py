@@ -20,7 +20,8 @@ Receipt format (one JSON object per line):
 Verdict logic:
   - broken linkage or recomputation mismatch  -> CHAIN BROKEN / TAMPERED
   - valid chain, no anchor                    -> SELF-ATTESTED (independence fail)
-  - valid chain, anchored                     -> ANCHORED (independence pass)
+  - valid chain, anchor field present         -> ANCHOR CLAIMED, UNVERIFIED (exit 0)
+  - verify --anchor, head and count match     -> ANCHOR ROUND-TRIP VERIFIED (exit 0)
 """
 
 import hashlib
@@ -106,10 +107,15 @@ def verify(path):
         )
     else:
         result["verdict"] = "CHAIN VALID"
+        # An inline anchor field is written by the producer and sits outside the
+        # hashed content, so the producer can add one to any chain. It is a claim,
+        # not evidence: only `verify --anchor` checks the chain against an anchor.
         result["independence"] = (
-            f"ANCHORED — {anchored_entries}/{len(entries)} entries reference "
-            "an external anchor. Independence claim is structurally supported "
-            "(verify anchor refs against the anchoring provider to complete)."
+            f"ANCHOR CLAIMED, UNVERIFIED — {anchored_entries}/{len(entries)} "
+            "entries carry an anchor field, but this check does not contact the "
+            "anchoring provider, and the producer can write that field itself. "
+            "Independence is not established. Run `verify <file> --anchor "
+            "<anchor record>` to check the chain against an external anchor."
         )
     return result
 
@@ -211,6 +217,9 @@ def main():
             print(f"  ! {p}")
         if "independence" in r:
             print(f"independence    : {r['independence']}")
+        # Exit code unchanged (0 = valid chain carrying an anchor field), so
+        # existing CI gates keep working; the printed verdict no longer claims
+        # independence. Making exit 0 require `--anchor` is a separate decision.
         anchored_ok = (r["verdict"] == "CHAIN VALID" and not r.get("problems")
                        and r.get("anchored_entries", 0) > 0)
         sys.exit(0 if anchored_ok else 1)
