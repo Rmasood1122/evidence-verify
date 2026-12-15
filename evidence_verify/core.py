@@ -22,6 +22,7 @@ Verdict logic:
   - valid chain, no anchor                    -> SELF-ATTESTED (independence fail)
   - valid chain, anchor field present         -> ANCHOR CLAIMED, UNVERIFIED (exit 0)
   - verify --anchor, head and count match     -> ANCHOR ROUND-TRIP VERIFIED (exit 0)
+  - verify --require-anchor without --anchor  -> NOT VERIFIED (exit 1), inline anchor fields ignored
 """
 
 import hashlib
@@ -203,32 +204,56 @@ def verify_with_anchor(path, anchor_ref):
     sys.exit(1)
 
 
+USAGE = (
+    "usage: evidence_verify.py verify <receipts.jsonl> [--anchor <file-or-url>] [--require-anchor]\n"
+    "       evidence_verify.py anchor <receipts.jsonl>   (prints anchor record)"
+)
+
+
+def _print_report(r):
+    print(f"entries checked : {r.get('entries', 0)}")
+    print(f"chain verdict   : {r['verdict']}")
+    for p in r.get("problems", []):
+        print(f"  ! {p}")
+    if "independence" in r:
+        print(f"independence    : {r['independence']}")
+
+
 def main():
     args = sys.argv[1:]
     if len(args) == 1 and args[0] not in ("anchor", "verify"):
         args = ["verify", args[0]]  # backward compatible: evidence_verify.py file.jsonl
     if len(args) == 2 and args[0] == "anchor":
         make_anchor(args[1]); return
-    if len(args) == 2 and args[0] == "verify":
-        r = verify(args[1])
-        print(f"entries checked : {r.get('entries', 0)}")
-        print(f"chain verdict   : {r['verdict']}")
-        for p in r.get("problems", []):
-            print(f"  ! {p}")
-        if "independence" in r:
-            print(f"independence    : {r['independence']}")
-        # Exit code unchanged (0 = valid chain carrying an anchor field), so
-        # existing CI gates keep working; the printed verdict no longer claims
-        # independence. Making exit 0 require `--anchor` is a separate decision.
+    if len(args) >= 2 and args[0] == "verify":
+        path, opts = args[1], args[2:]
+        require = "--require-anchor" in opts
+        opts = [o for o in opts if o != "--require-anchor"]
+        anchor_ref = None
+        if len(opts) == 2 and opts[0] == "--anchor":
+            anchor_ref = opts[1]
+        elif opts:
+            print(USAGE, file=sys.stderr)
+            sys.exit(2)
+        if anchor_ref is not None:
+            verify_with_anchor(path, anchor_ref); return
+        r = verify(path)
+        _print_report(r)
+        if require:
+            # Fail closed: only `--anchor` checks the chain against an anchor
+            # record. An inline anchor field is written by the producer, so it
+            # never satisfies --require-anchor.
+            print("required anchor : NOT VERIFIED — --require-anchor needs "
+                  "`--anchor <anchor record>`; an inline anchor field does not count.")
+            sys.exit(1)
+        # Exit code unchanged without --require-anchor (0 = valid chain carrying
+        # an anchor field), so existing CI gates keep working; the printed
+        # verdict no longer claims independence. Use --require-anchor to fail
+        # closed unless the chain matches an anchor record.
         anchored_ok = (r["verdict"] == "CHAIN VALID" and not r.get("problems")
                        and r.get("anchored_entries", 0) > 0)
         sys.exit(0 if anchored_ok else 1)
-    if len(args) == 4 and args[0] == "verify" and args[2] == "--anchor":
-        verify_with_anchor(args[1], args[3]); return
-    print("usage: evidence_verify.py verify <receipts.jsonl> [--anchor <file-or-url>]",
-          file=sys.stderr)
-    print("       evidence_verify.py anchor <receipts.jsonl>   (prints anchor record)",
-          file=sys.stderr)
+    print(USAGE, file=sys.stderr)
     sys.exit(2)
 
 

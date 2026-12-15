@@ -80,7 +80,7 @@ evidence verify receipts.jsonl --anchor anchor.json
 
 ## Exit codes
 
-`0` = chain valid **and** either carries an anchor field (printed as ANCHOR CLAIMED, UNVERIFIED: the producer can write that field itself, so it is not evidence of independence) or, with `--anchor`, round-trip verified against the anchor record. `1` = self-attested, mismatch, or broken/tampered. For a CI gate that needs independence, use `--anchor`.
+`0` = chain valid **and** either carries an anchor field (printed as ANCHOR CLAIMED, UNVERIFIED: the producer can write that field itself, so it is not evidence of independence) or, with `--anchor`, round-trip verified against the anchor record. `1` = self-attested, mismatch, or broken/tampered. For a CI gate that needs independence, add `--require-anchor`: it exits `1` unless `--anchor` is given and the chain matches that anchor record, and it ignores inline anchor fields. The check is only as strong as the place the anchor record is kept: a record the producer can rewrite proves nothing.
 `2` = usage or file error. CI can gate on `0`.
 
 ## Receipt format (v0.1 — spec RFC coming)
