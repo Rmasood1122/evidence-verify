@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-battery.py — 73-test verification battery for evidence-verify + Titan Gate.
+battery.py — 78-test verification battery for evidence-verify + Titan Gate.
 
 Run from the evidence-verify project folder:
     python battery.py
@@ -20,7 +20,7 @@ Sections:
   D 39-46  Use-case / CI integration
   E 47-56  Spec conformance & interoperability
   F 57-66  Titan Gate (skipped when repo absent)
-  G 67-73  Product-claim verification (does the README tell the truth?)
+  G 67-78  Product-claim verification (does the README tell the truth?)
 """
 
 import hashlib
@@ -457,7 +457,7 @@ def section_f():
         t(66, "README independence-language review", "SKIP", "README.md not found")
 
 
-# ---------------- G. PRODUCT-CLAIM VERIFICATION (67-73) ----------------
+# ---------------- G. PRODUCT-CLAIM VERIFICATION (67-78) ----------------
 def section_g():
     src = open(EV, encoding="utf-8").read()
     import ast
@@ -517,9 +517,39 @@ def section_g():
            "ANCHOR CLAIMED, UNVERIFIED" in out and "ROUND-TRIP VERIFIED" not in out
            and "Independence claim is structurally supported" not in out)
 
+    # 74-78: --require-anchor fails closed unless the chain matches an anchor record.
+    rc, out = run(["verify", os.path.join(TMP, "g73.jsonl"), "--require-anchor"])
+    expect(74, "--require-anchor + forged inline anchor -> exit 1, NOT VERIFIED",
+           rc == 1 and "NOT VERIFIED" in out and "ROUND-TRIP VERIFIED" not in out)
+
+    good = write(chain(6), "g75.jsonl")
+    rc_a, rec = run(["anchor", good])
+    rec_path = os.path.join(TMP, "g75.anchor.json")
+    with open(rec_path, "w") as f:
+        f.write(rec)
+    rc, out = run(["verify", good, "--anchor", rec_path, "--require-anchor"])
+    expect(75, "--require-anchor + matching anchor record -> exit 0, ROUND-TRIP VERIFIED",
+           rc_a == 0 and rc == 0 and "ROUND-TRIP VERIFIED" in out)
+
+    with open(good) as f:
+        lines = [x for x in f.read().splitlines() if x.strip()]
+    short = os.path.join(TMP, "g76.jsonl")
+    with open(short, "w") as f:
+        f.write("\n".join(lines[:-1]) + "\n")
+    rc, out = run(["verify", short, "--anchor", rec_path, "--require-anchor"])
+    expect(76, "--require-anchor + truncated chain vs anchor record -> exit 1",
+           rc == 1 and "ROUND-TRIP VERIFIED" not in out)
+
+    rc, out = run(["verify", os.path.join(TMP, "g73.jsonl")])
+    expect(77, "without --require-anchor the exit contract is unchanged (inline anchor -> 0)",
+           rc == 0 and "ANCHOR CLAIMED, UNVERIFIED" in out)
+
+    rc, out = run(["verify", good, "--require-anchr"])
+    expect(78, "unknown verify option -> usage error, exit 2", rc == 2)
+
 
 def main():
-    print(f"evidence-verify battery — 73 tests\ntarget: {EV}\ntitan:  {TITAN}\n")
+    print(f"evidence-verify battery — 78 tests\ntarget: {EV}\ntitan:  {TITAN}\n")
     for s in (section_a, section_b, section_c, section_d, section_e, section_f, section_g):
         print()
         s()
